@@ -1,4 +1,4 @@
-/* Modal crear pedido */
+/* Modal crear pedido
 
 #modalCrearPedido .table thead th {
 	white-space: nowrap;
@@ -66,7 +66,7 @@
 }
 
 /* Evita que el dropdown del autocomplete se recorte dentro de la tabla */
-#modalCrearPedido .table-responsive {
+/* #modalCrearPedido .table-responsive {
 	overflow-x: auto;
 	overflow-y: visible;
 }
@@ -74,17 +74,17 @@
 #modalCrearPedido #tablaItemsPedido,
 #modalCrearPedido #tablaItemsPedido td {
 	overflow: visible;
-}
+} */
 
 /* Autocomplete dropdown */
-#modalCrearPedido .ac-wrap {
+/* #modalCrearPedido .ac-wrap {
 	position: relative;
 	z-index: 1065;
 }
 
 #modalCrearPedido .ac-dropdown {
 	position: absolute;
-	z-index: 1070; /* por encima de celdas/filas del detalle */
+	z-index: 1070; 
 	top: calc(100% + 4px);
 	left: 0;
 	right: 0;
@@ -113,10 +113,10 @@
 #modalCrearPedido .ac-empty {
 	padding: 8px 10px;
 	color: #6c757d;
-}
+} */
 
 /* Dropdown flotante (se renderiza en body para evitar recortes por scroll/overflow) */
-.ac-dropdown-floating {
+/* .ac-dropdown-floating {
 	position: fixed;
 	z-index: 2060;
 	max-height: 300px;
@@ -173,26 +173,26 @@
 
 	#modalCrearPedido #tablaItemsPedido tbody td {
 		border-top: 0;
-	}
+	} */
 
 	/* Producto */
-	#modalCrearPedido #tablaItemsPedido tbody td:nth-child(1) {
+	/* #modalCrearPedido #tablaItemsPedido tbody td:nth-child(1) {
 		flex: 2 1 60%;
 		min-width: 0;
-	}
+	} */
 
 	/* Cantidad */
-	#modalCrearPedido #tablaItemsPedido tbody td:nth-child(4) {
+	/* #modalCrearPedido #tablaItemsPedido tbody td:nth-child(4) {
 		flex: 0 0 80px;
-	}
+	} */
 
 	/* Subtotal */
-	#modalCrearPedido #tablaItemsPedido tbody td:nth-child(5) {
+	/* #modalCrearPedido #tablaItemsPedido tbody td:nth-child(5) {
 		flex: 0 0 70px;
-	}
+	} */
 
 	/* Acción */
-	#modalCrearPedido #tablaItemsPedido tbody td:nth-child(6) {
+	/* #modalCrearPedido #tablaItemsPedido tbody td:nth-child(6) {
 		flex: 0 0 24px;
 		padding-left: 0;
 		padding-right: 0;
@@ -246,4 +246,4 @@
 		padding: 4px 8px;
 		font-size: 12px;
 	}
-}
+}  */

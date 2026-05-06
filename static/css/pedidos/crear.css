@@ -1,0 +1,248 @@
+/* Crear pedido page styles */
+
+#crearPedidoPage .table thead th {
+	white-space: nowrap;
+}
+
+#crearPedidoPage .table thead {
+	background: var(--color-primario);
+	color: #fff;
+}
+
+#crearPedidoPage .table thead th {
+	border-top: 0;
+	border-bottom: 0;
+	background: var(--color-primario) !important;
+	color: #fff !important;
+}
+
+#crearPedidoPage #tablaItemsPedido thead th {
+	background: var(--color-primario) !important;
+	color: #fff !important;
+}
+
+#crearPedidoPage .table td,
+#crearPedidoPage .table th {
+	vertical-align: middle;
+}
+
+#crearPedidoPage .item-precio,
+#crearPedidoPage .item-subtotal {
+	background: #f8f9fa;
+}
+
+#crearPedidoPage #pedidoTotal {
+	font-variant-numeric: tabular-nums;
+}
+
+#crearPedidoPage .item-producto-buscar {
+	min-width: 240px;
+	width: 100%;
+	font-size: 1.1em;
+	padding: 4px 6px;
+}
+
+#crearPedidoPage .item-cantidad {
+	min-width: 40px;
+	max-width: 50px;
+	text-align: center;
+	font-size: 1.1em;
+	padding: 4px 6px;
+}
+
+#crearPedidoPage .item-cantidad-wrap {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+#crearPedidoPage .item-cantidad-wrap .item-cantidad {
+	min-width: 35px;
+	text-align: center;
+}
+
+#crearPedidoPage .item-cantidad-wrap .btn {
+	display: none;
+}
+
+/* Evita que el dropdown del autocomplete se recorte dentro de la tabla */
+#crearPedidoPage .table-responsive {
+	overflow-x: auto;
+	overflow-y: visible;
+}
+
+#crearPedidoPage #tablaItemsPedido,
+#crearPedidoPage #tablaItemsPedido td {
+	overflow: visible;
+}
+
+/* Autocomplete dropdown */
+#crearPedidoPage .ac-wrap {
+	position: relative;
+	z-index: auto;
+}
+
+#crearPedidoPage .ac-dropdown {
+	position: absolute;
+	z-index: 1005; /* por debajo del navbar sticky */
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	max-height: 260px;
+	overflow: auto;
+	background: #fff;
+	border: 1px solid rgba(0, 0, 0, 0.15);
+	border-radius: 6px;
+	box-shadow: 0 10px 22px rgba(0, 0, 0, 0.12);
+}
+
+.ac-dropdown-floating {
+	position: fixed;
+	z-index: 1010 !important; /* asegure stack menor que el navbar */
+	max-height: 300px;
+	overflow: auto;
+	background: #fff;
+	border: 1px solid rgba(0, 0, 0, 0.15);
+	border-radius: 6px;
+	box-shadow: 0 12px 26px rgba(0, 0, 0, 0.18);
+}
+
+#crearPedidoPage .ac-item {
+	width: 100%;
+	text-align: left;
+	padding: 8px 10px;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+#crearPedidoPage .ac-item:hover,
+#crearPedidoPage .ac-item.active {
+	background: rgba(0, 0, 0, 0.04);
+}
+
+#crearPedidoPage .ac-empty {
+	padding: 8px 10px;
+	color: #6c757d;
+}
+
+.ac-dropdown-floating .ac-item {
+	width: 100%;
+	text-align: left;
+	padding: 8px 10px;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.ac-dropdown-floating .ac-item:hover,
+.ac-dropdown-floating .ac-item.active {
+	background: rgba(0, 0, 0, 0.04);
+}
+
+.ac-dropdown-floating .ac-empty {
+	padding: 8px 10px;
+	color: #6c757d;
+}
+
+@media (max-width: 768px) {
+	#crearPedidoPage .col-stock,
+	#crearPedidoPage .col-precio {
+		display: none;
+	}
+
+	#crearPedidoPage .table thead {
+		display: none;
+	}
+
+	#crearPedidoPage .table-responsive {
+		overflow-x: auto;
+	}
+
+	#crearPedidoPage #tablaItemsPedido {
+		width: 100%;
+		table-layout: auto;
+	}
+
+	#crearPedidoPage #tablaItemsPedido tbody tr {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+
+	#crearPedidoPage #tablaItemsPedido tbody td {
+		border-top: 0;
+	}
+
+	/* Producto */
+	#crearPedidoPage #tablaItemsPedido tbody td:nth-child(1) {
+		flex: 2 1 60%;
+		min-width: 0;
+	}
+
+	/* Cantidad */
+	#crearPedidoPage #tablaItemsPedido tbody td:nth-child(4) {
+		flex: 0 0 80px;
+	}
+
+	/* Subtotal */
+	#crearPedidoPage #tablaItemsPedido tbody td:nth-child(5) {
+		flex: 0 0 70px;
+	}
+
+	/* Acción */
+	#crearPedidoPage #tablaItemsPedido tbody td:nth-child(6) {
+		flex: 0 0 24px;
+		padding-left: 0;
+		padding-right: 0;
+	}
+
+	#crearPedidoPage .table td,
+	#crearPedidoPage .table th {
+		padding: 0.35rem;
+		font-size: 13px;
+	}
+
+	#crearPedidoPage .item-producto-buscar {
+		min-width: 0;
+		width: 100%;
+		font-size: 1.1em;
+		padding: 4px 6px;
+	}
+
+	#crearPedidoPage .item-cantidad {
+		min-width: 0;
+		max-width: 50px;
+		text-align: center;
+		font-size: 1.1em;
+		padding: 4px 6px;
+	}
+
+	#crearPedidoPage .item-cantidad-wrap {
+		gap: 2px;
+	}
+
+	#crearPedidoPage .item-cantidad-wrap .btn {
+		display: none;
+	}
+
+	#crearPedidoPage .item-cantidad-wrap .item-cantidad {
+		min-width: 0;
+		width: 44px;
+		padding-left: 6px;
+		padding-right: 6px;
+		height: 24px;
+	}
+
+	#crearPedidoPage .item-subtotal {
+		padding-left: 6px;
+		padding-right: 6px;
+		height: 24px;
+		font-size: 12px;
+	}
+
+	#crearPedidoPage .btn.btn-outline-primary.btn-sm {
+		padding: 4px 8px;
+		font-size: 12px;
+	}
+}
