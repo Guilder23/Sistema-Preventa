@@ -159,7 +159,7 @@
 .ticket-item-total {
     min-width: 78px;
     text-align: right;
-    font-weight: 600;
+    font-weight: 800;
     white-space: nowrap;
 }
 
@@ -175,26 +175,16 @@
 
 .ticket-row--total {
     margin-bottom: 8px;
-    align-items: center;
 }
 
 .ticket-row--total span,
-.ticket-row--total .ticket-item-total {
-    font-size: 14px;
-    font-weight: 700;
-    color: #000000;
+.ticket-row--total strong {
+    font-size: 13px;
+    font-weight: 800;
 }
 
-.ticket-row--total .ticket-item-total {
-    font-size: 14px;
-}
-
-.ticket-row--total-text {
-    margin-top: 4px;
-    font-size: 11px;
-    color: #111827;
-    font-weight: 600;
-    text-transform: capitalize;
+.ticket-row--total strong {
+    color: #d7262b;
 }
 
 .ticket-note {

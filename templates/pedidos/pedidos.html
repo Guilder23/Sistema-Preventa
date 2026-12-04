@@ -4,14 +4,14 @@
 {% block titulo %}Pedidos{% endblock %}
 
 {% block estilos_extra %}
-<link rel="stylesheet" href="{% static 'css/pedidos/pedidos.css' %}?v=20260716">
+<link rel="stylesheet" href="{% static 'css/pedidos/pedidos.css' %}">
 <link rel="stylesheet" href="{% static 'css/pedidos/modals/edita.css' %}">
 <link rel="stylesheet" href="{% static 'css/pedidos/modals/ver.css' %}">
 <link rel="stylesheet" href="{% static 'css/pedidos/modals/anula.css' %}">
 {% endblock %}
 
 {% block contenido %}
-<div class="container-fluid" id="pedidosPage">
+<div class="container-fluid">
     <div class="page-header">
         <div class="page-header-content">
             <h1 class="page-title"><i class="fas fa-clipboard-list"></i> Pedidos</h1>
@@ -26,20 +26,13 @@
 
     <div class="card card-filtros">
         <div class="card-body py-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
-                <div class="pedido-tabs" id="pedidoTabs" data-tab="{{ vista_pedidos|default:'pendientes' }}">
-                    <button type="button" class="pedido-tab-btn {% if vista_pedidos != 'anteriores' %}active{% endif %}" data-tab="pendientes">
-                        Pendientes
-                    </button>
-                    <button type="button" class="pedido-tab-btn {% if vista_pedidos == 'anteriores' %}active{% endif %}" data-tab="anteriores">
-                        Anteriores
-                    </button>
-                </div>
-                <div class="d-flex flex-wrap mt-2 mt-md-0">
-                    <small class="text-muted mr-4">Pedidos hoy: <strong>{{ total_pedidos_hoy }}</strong></small>
-                    <small class="text-muted mr-4">Total bruto hoy: <strong>Bs {{ total_bruto_hoy|floatformat:2 }}</strong></small>
-                    <small class="text-muted">Total real hoy: <strong>Bs {{ total_real_hoy|floatformat:2 }}</strong></small>
-                </div>
+            <div class="pedido-tabs mb-3" id="pedidoTabs" data-tab="{{ vista_pedidos|default:'pendientes' }}">
+                <button type="button" class="pedido-tab-btn {% if vista_pedidos != 'anteriores' %}active{% endif %}" data-tab="pendientes">
+                    Pendientes
+                </button>
+                <button type="button" class="pedido-tab-btn {% if vista_pedidos == 'anteriores' %}active{% endif %}" data-tab="anteriores">
+                    Anteriores
+                </button>
             </div>
             <div class="row align-items-center">
                 <div class="col-md-3 mb-2 mb-md-0">
@@ -86,16 +79,13 @@
                     </div>
                 {% endif %}
                 <div class="col-md-2 mb-2 mb-md-0">
-                    <div class="date-input-wrap">
-                        <input type="date" class="form-control form-control-sm js-date-hint-input" id="fechaDesdePedido" name="fecha_desde" value="{{ fecha_desde }}" title="Fecha entrega desde" autocomplete="off">
-                        <span class="date-input-hint">dd/mm/aaaa</span>
-                    </div>
+                    <input type="date" class="form-control form-control-sm" id="fechaDesdePedido" name="fecha_desde" value="{{ fecha_desde }}" title="Fecha desde">
                 </div>
                 <div class="col-md-2 mb-2 mb-md-0">
-                    <div class="date-input-wrap">
-                        <input type="date" class="form-control form-control-sm js-date-hint-input" id="fechaHastaPedido" name="fecha_hasta" value="{{ fecha_hasta }}" title="Fecha entrega hasta" autocomplete="off">
-                        <span class="date-input-hint">dd/mm/aaaa</span>
-                    </div>
+                    <input type="date" class="form-control form-control-sm" id="fechaHastaPedido" name="fecha_hasta" value="{{ fecha_hasta }}" title="Fecha hasta">
+                </div>
+                <div class="col-md-1 text-right">
+                    <small class="text-muted">Mostrando {{ pedidos|length }} pedidos</small>
                 </div>
             </div>
         </div>
@@ -114,7 +104,6 @@
                         <th style="width: 12%">Fecha vendido</th>
                         <th style="width: 10%;">Total Bruto</th>
                         <th style="width: 10%;">Total Real</th>
-                        <th style="width: 10%;">Precio ajustado</th>
                         <th style="width: 10%;" class="text-center">Estado</th>
                         <th style="width: 12%;" class="text-center">Acciones</th>
                     </tr>
@@ -135,13 +124,6 @@
                         <td><small class="text-muted">{{ p.fecha_vendido_display }}</small></td>
                         <td class="font-weight-bold">Bs {{ p.total|floatformat:2 }}</td>
                         <td class="font-weight-bold">Bs {{ p.total_neto|floatformat:2 }}</td>
-                        <td class="text-center">
-                            {% if p.tiene_precio_ajustado %}
-                                <span class="badge badge-success"><i class="fas fa-check"></i> Sí</span>
-                            {% else %}
-                                <span class="badge badge-secondary"><i class="fas fa-times"></i> No</span>
-                            {% endif %}
-                        </td>
                         <td class="text-center">
                             {% if p.estado == 'anulado' %}
                             <span class="badge-estado badge-estado-anulado"><i class="fas fa-ban"></i> Anulado</span>
@@ -168,7 +150,11 @@
                                 {% endif %}
 
                                 {% if not user.is_superuser %}
-                                    {% if user.perfil.rol == 'repartidor' and p.estado == 'pendiente' %}
+                                    {% if user.perfil.rol == 'preventista' and p.estado == 'pendiente' %}
+                                        <button type="button" class="btn btn-success btn-sm btn-marcar-vendido" data-pedido-id="{{ p.id }}" data-pedido-label="#{{ p.id }}" title="Marcar como vendido">
+                                            <i class="fas fa-check"></i>
+                                        </button>
+                                    {% elif user.perfil.rol == 'repartidor' and p.estado == 'pendiente' %}
                                         <button type="button" class="btn btn-success btn-sm btn-registrar-entrega" data-pedido-id="{{ p.id }}" data-pedido-label="#{{ p.id }}" title="Registrar entrega/devolución">
                                             <i class="fas fa-truck"></i>
                                         </button>
@@ -231,7 +217,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="11" class="text-center py-4">
+                        <td colspan="10" class="text-center py-4">
                             <i class="fas fa-inbox fa-3x text-muted mb-2"></i>
                             <p class="text-muted">No hay pedidos registrados</p>
                         </td>
@@ -295,5 +281,5 @@
 <script src="{% static 'js/pedidos/modals/anula.js' %}"></script>
 <script src="{% static 'js/pedidos/modals/vendido.js' %}"></script>
 <script src="{% static 'js/pedidos/modals/entrega.js' %}"></script>
-<script src="{% static 'js/pedidos/pedidos.js' %}?v=20260716"></script>
+<script src="{% static 'js/pedidos/pedidos.js' %}"></script>
 {% endblock %}

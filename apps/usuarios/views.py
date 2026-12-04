@@ -1,27 +1,18 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
 
-from django.conf import settings
-from django.utils import timezone
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
-from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_http_methods
+from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
 from .decorators import role_required
 from .models import PerfilUsuario
-from apps.pedidos.views import _formatear_hora_local_pedido
 
 
 def index(request):
@@ -35,78 +26,14 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
 
-    ip_address = request.META.get("REMOTE_ADDR", "")
-    login_key = f"login_attempts:{ip_address}"
-    now = timezone.now()
-    attempts_data = request.session.get(login_key, {})
-
-    cooldown_until = attempts_data.get("cooldown_until")
-    if cooldown_until:
-        cooldown_until_dt = datetime.fromisoformat(cooldown_until)
-        if now < cooldown_until_dt:
-            wait_seconds = max(0, int((cooldown_until_dt - now).total_seconds()))
-            request.session["login_wait_seconds"] = wait_seconds
-            request.session[login_key] = attempts_data
-            if request.method == "POST":
-                messages.error(request, f"Demasiados intentos fallidos. Intenta nuevamente en {wait_seconds} segundos.")
-                return render(
-                    request,
-                    "inicio/modals/login.html",
-                    {"wait_seconds": wait_seconds, "remaining_attempts": 0},
-                )
-        else:
-            attempts_data.pop("cooldown_until", None)
-            request.session.pop("login_wait_seconds", None)
-            request.session[login_key] = attempts_data
-
     if request.method == "POST":
         username = (request.POST.get("username") or "").strip()
         password = request.POST.get("password") or ""
 
         user = authenticate(request, username=username, password=password)
         if user is None:
-            attempts = attempts_data.copy()
-            attempts["count"] = attempts.get("count", 0) + 1
-            attempts["last_attempt_time"] = now.isoformat()
-
-            if attempts["count"] <= 3:
-                wait_seconds = 0
-                attempts.pop("cooldown_until", None)
-            elif attempts["count"] == 4:
-                wait_seconds = 30
-            elif attempts["count"] == 5:
-                wait_seconds = 60
-            elif attempts["count"] == 6:
-                wait_seconds = 120
-            elif attempts["count"] == 7:
-                wait_seconds = 240
-            elif attempts["count"] == 8:
-                wait_seconds = 480
-            else:
-                wait_seconds = 1800
-
-            if wait_seconds:
-                attempts["cooldown_until"] = (now + timedelta(seconds=wait_seconds)).isoformat()
-            else:
-                attempts.pop("cooldown_until", None)
-
-            request.session[login_key] = attempts
-            request.session["login_wait_seconds"] = wait_seconds
-
-            remaining_attempts = max(0, 3 - min(attempts["count"], 3))
-            if wait_seconds > 0:
-                messages.error(
-                    request,
-                    f"Correo o contraseña incorrectos. Espera {wait_seconds} segundos antes de volver a intentar.",
-                )
-            else:
-                messages.error(request, "Correo o contraseña incorrectos.")
-
-            return render(
-                request,
-                "inicio/modals/login.html",
-                {"remaining_attempts": remaining_attempts, "wait_seconds": wait_seconds},
-            )
+            messages.error(request, "Usuario o contraseña incorrectos")
+            return redirect("login")
 
         if not user.is_active:
             messages.error(request, "Tu usuario está bloqueado")
@@ -118,14 +45,8 @@ def login_view(request):
                 messages.error(request, "Tu usuario está bloqueado")
                 return redirect("login")
 
-        request.session.pop(login_key, None)
-        request.session.pop("login_wait_seconds", None)
         login(request, user)
-
-        perfil = getattr(user, "perfil", None)
-        if user.is_superuser or (perfil and perfil.rol == "administrador"):
-            return redirect("dashboard")
-        return redirect("listar_pedidos")
+        return redirect("dashboard")
 
     return render(request, "inicio/modals/login.html")
 
@@ -134,117 +55,6 @@ def custom_logout(request):
     logout(request)
     messages.success(request, "Sesión cerrada exitosamente")
     return redirect("index")
-
-
-@require_http_methods(["GET", "POST"])
-def recuperar_password(request):
-    if request.method == "POST":
-        email = (request.POST.get("email") or "").strip().lower()
-
-        reset_url = None
-        email_sent = False
-        user = User.objects.filter(email__iexact=email).first() if email else None
-        if user:
-            uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
-            reset_url = request.build_absolute_uri(
-                reverse("recuperar_password_confirmar", args=[uidb64, token])
-            )
-            try:
-                send_mail(
-                    "Recupera tu contraseña",
-                    (
-                        f"Hola {user.get_full_name() or user.username},\n\n"
-                        f"Usa este enlace para crear una nueva contraseña:\n{reset_url}\n\n"
-                        "Si no solicitaste este cambio, puedes ignorar este mensaje."
-                    ),
-                    settings.DEFAULT_FROM_EMAIL,
-                    [user.email],
-                    fail_silently=False,
-                )
-                email_sent = True
-            except Exception:
-                email_sent = False
-
-        if email_sent:
-            messages.success(
-                request,
-                "Si el correo existe, te hemos enviado un enlace para recuperar la contraseña.",
-            )
-        else:
-            if settings.DEBUG and reset_url:
-                messages.warning(
-                    request,
-                    "No pudimos enviar el correo automáticamente. Usa este enlace temporal para continuar:",
-                )
-            else:
-                messages.error(
-                    request,
-                    "No pudimos enviar el correo en este momento. Intenta nuevamente más tarde.",
-                )
-
-        return render(
-            request,
-            "usuarios/recuperar_password.html",
-            {"email": email, "reset_url": reset_url},
-        )
-
-    return render(request, "usuarios/recuperar_password.html")
-
-
-@require_http_methods(["GET", "POST"])
-def recuperar_password_confirmar(request, uidb64, token):
-    try:
-        uid = force_str(urlsafe_base64_decode(uidb64))
-        user = User.objects.get(pk=uid)
-    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
-        user = None
-
-    if user is None or not default_token_generator.check_token(user, token):
-        messages.error(request, "El enlace de recuperación es inválido o ha expirado.")
-        return render(request, "usuarios/recuperar_password_confirmar.html", {"valid_link": False})
-
-    if request.method == "POST":
-        new_password = request.POST.get("new_password") or ""
-        confirm_password = request.POST.get("confirm_password") or ""
-
-        if not new_password or not confirm_password:
-            messages.error(request, "Completa ambos campos para actualizar tu contraseña")
-            return render(
-                request,
-                "usuarios/recuperar_password_confirmar.html",
-                {"valid_link": True, "uidb64": uidb64, "token": token},
-            )
-
-        if len(new_password) < 8:
-            messages.error(request, "La contraseña debe tener al menos 8 caracteres")
-            return render(
-                request,
-                "usuarios/recuperar_password_confirmar.html",
-                {"valid_link": True, "uidb64": uidb64, "token": token},
-            )
-
-        if new_password != confirm_password:
-            messages.error(request, "Las contraseñas no coinciden")
-            return render(
-                request,
-                "usuarios/recuperar_password_confirmar.html",
-                {"valid_link": True, "uidb64": uidb64, "token": token},
-            )
-
-        user.set_password(new_password)
-        user.save()
-        return redirect("recuperar_password_completado")
-
-    return render(
-        request,
-        "usuarios/recuperar_password_confirmar.html",
-        {"valid_link": True, "uidb64": uidb64, "token": token},
-    )
-
-
-def recuperar_password_completado(request):
-    return render(request, "usuarios/recuperar_password_completado.html")
 
 
 @login_required
@@ -409,19 +219,6 @@ def crear_usuario(request):
         is_active=is_active,
     )
 
-    # Asegurar que date_joined use la hora local de Bolivia
-    try:
-        from zoneinfo import ZoneInfo
-        tz = ZoneInfo("America/La_Paz")
-        if getattr(user, "date_joined", None):
-            dj = user.date_joined
-            if getattr(dj, "tzinfo", None) is None:
-                dj = dj.replace(tzinfo=tz)
-            user.date_joined = dj.astimezone(tz)
-            user.save(update_fields=["date_joined"])
-    except Exception:
-        pass
-
     supervisor = None
     if rol == "preventista" and supervisor_id:
         supervisor = get_object_or_404(User.objects.select_related("perfil"), id=supervisor_id)
@@ -491,8 +288,8 @@ def obtener_usuario(request, id: int):
             else None
         ),
         "is_active": usuario.is_active,
-        "last_login": _formatear_hora_local_pedido(usuario.last_login) if usuario.last_login else None,
-        "date_joined": _formatear_hora_local_pedido(usuario.date_joined) if usuario.date_joined else None,
+        "last_login": usuario.last_login.strftime("%d/%m/%y %H:%M") if usuario.last_login else None,
+        "date_joined": usuario.date_joined.strftime("%d/%m/%y %H:%M") if usuario.date_joined else None,
         # Compat con UI del proyecto guía
         "almacen_id": None,
         "almacen_nombre": None,
