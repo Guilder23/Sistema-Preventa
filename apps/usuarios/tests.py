@@ -1,5 +1,6 @@
 import importlib
 import os
+from smtplib import SMTPException
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -57,7 +58,7 @@ class PasswordResetFlowTests(TestCase):
         self.assertTrue(self.user.check_password("NuevaClave123"))
 
     def test_password_reset_request_handles_smtp_error(self):
-        with patch("apps.usuarios.views.send_mail", side_effect=Exception("smtp error")):
+        with patch("apps.usuarios.views.send_mail", side_effect=SMTPException("smtp error")):
             response = self.client.post(reverse("recuperar_password"), {"email": "test@example.com"})
 
         self.assertEqual(response.status_code, 200)

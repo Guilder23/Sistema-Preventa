@@ -1,18 +1,31 @@
 from __future__ import annotations
 
 import json
+import logging
+from smtplib import SMTPException
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_http_methods
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
 from .decorators import role_required
 from .models import PerfilUsuario
+
+
+logger = logging.getLogger(__name__)
 
 
 def index(request):
@@ -55,6 +68,99 @@ def custom_logout(request):
     logout(request)
     messages.success(request, "Sesión cerrada exitosamente")
     return redirect("index")
+
+
+@require_http_methods(["GET", "POST"])
+def recuperar_password(request):
+    if request.method == "GET":
+        return render(request, "usuarios/recuperar_password.html")
+
+    email = (request.POST.get("email") or "").strip()
+    user = User.objects.filter(email__iexact=email, is_active=True).first() if email else None
+    if user is None:
+        messages.success(
+            request,
+            "Si el correo está asociado a una cuenta activa, te hemos enviado un enlace para recuperar la contraseña.",
+        )
+        return render(request, "usuarios/recuperar_password.html", {"email": email})
+
+    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = request.build_absolute_uri(
+        reverse("recuperar_password_confirmar", args=[uidb64, token])
+    )
+
+    try:
+        send_mail(
+            "Recupera tu contraseña",
+            (
+                f"Hola {user.get_full_name() or user.username},\n\n"
+                f"Usa este enlace para crear una nueva contraseña:\n{reset_url}\n\n"
+                "Si no solicitaste este cambio, puedes ignorar este mensaje."
+            ),
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+            fail_silently=False,
+        )
+    except (OSError, SMTPException):
+        logger.exception("No se pudo enviar el correo de recuperación de contraseña")
+        messages.error(
+            request,
+            "No pudimos enviar el correo en este momento. Intenta nuevamente más tarde.",
+        )
+    else:
+        messages.success(
+            request,
+            "Si el correo está asociado a una cuenta activa, te hemos enviado un enlace para recuperar la contraseña.",
+        )
+
+    return render(request, "usuarios/recuperar_password.html", {"email": email})
+
+
+@require_http_methods(["GET", "POST"])
+def recuperar_password_confirmar(request, uidb64, token):
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid, is_active=True)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    if user is None or not default_token_generator.check_token(user, token):
+        messages.error(request, "El enlace de recuperación es inválido o ha expirado.")
+        return render(
+            request,
+            "usuarios/recuperar_password_confirmar.html",
+            {"valid_link": False},
+        )
+
+    if request.method == "POST":
+        new_password = request.POST.get("new_password") or ""
+        confirm_password = request.POST.get("confirm_password") or ""
+
+        if not new_password or not confirm_password:
+            messages.error(request, "Completa ambos campos para actualizar tu contraseña.")
+        elif new_password != confirm_password:
+            messages.error(request, "Las contraseñas no coinciden.")
+        else:
+            try:
+                validate_password(new_password, user)
+            except ValidationError as error:
+                for message in error.messages:
+                    messages.error(request, message)
+            else:
+                user.set_password(new_password)
+                user.save(update_fields=["password"])
+                return redirect("recuperar_password_completado")
+
+    return render(
+        request,
+        "usuarios/recuperar_password_confirmar.html",
+        {"valid_link": True, "uidb64": uidb64, "token": token},
+    )
+
+
+def recuperar_password_completado(request):
+    return render(request, "usuarios/recuperar_password_completado.html")
 
 
 @login_required

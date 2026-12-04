@@ -6,15 +6,18 @@ from django.contrib.auth.models import User
 from decimal import Decimal
 from collections import defaultdict
 
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from apps.usuarios.decorators import role_required
 from apps.usuarios.models import PerfilUsuario
 
-from .models import Cliente
+from .models import Cliente, TransferenciaCliente
 
 
 def _clientes_qs_para_usuario(user):
@@ -34,6 +37,185 @@ def _clientes_qs_para_usuario(user):
         return qs.filter(Q(creado_por=user) | Q(creado_por_id__in=preventistas_ids))
     # preventista: solo los creados por él
     return qs.filter(creado_por=user)
+
+
+def _nombre_usuario(usuario):
+    if not usuario:
+        return "Sin asignar"
+    return (usuario.get_full_name() or usuario.username)[:150]
+
+
+def _registrar_transferencia_cliente(cliente, destino, realizado_por):
+    anterior = cliente.preventista_asignado or cliente.creado_por
+    if anterior and anterior.pk == destino.pk:
+        return False
+
+    TransferenciaCliente.objects.create(
+        cliente=cliente,
+        cliente_nombre=str(cliente)[:320],
+        responsable_anterior=anterior,
+        responsable_anterior_nombre=_nombre_usuario(anterior),
+        responsable_nuevo=destino,
+        responsable_nuevo_nombre=_nombre_usuario(destino),
+        realizado_por=realizado_por,
+        realizado_por_nombre=_nombre_usuario(realizado_por),
+    )
+    cliente.preventista_asignado = destino
+    cliente.save(update_fields=["preventista_asignado", "fecha_actualizacion"])
+    return True
+
+
+@role_required("administrador")
+@require_http_methods(["GET", "POST"])
+def transferir_clientes(request):
+    preventistas = User.objects.filter(
+        is_active=True,
+        perfil__rol="preventista",
+        perfil__activo=True,
+    ).order_by("first_name", "last_name", "username")
+
+    if request.method == "POST":
+        ids_raw = request.POST.getlist("cliente_ids")
+        try:
+            cliente_ids = list(dict.fromkeys(int(value) for value in ids_raw))
+            origen_id = int(request.POST.get("preventista_origen", ""))
+            destino_id = int(request.POST.get("preventista_destino", ""))
+        except (TypeError, ValueError):
+            messages.error(request, "Selecciona un preventista de origen y otro de destino válidos.")
+            return redirect("transferir_clientes")
+
+        if not cliente_ids:
+            messages.error(request, "Selecciona al menos un cliente para transferir.")
+            return redirect(f"{reverse('transferir_clientes')}?origen={origen_id}")
+
+        origen = get_object_or_404(preventistas, pk=origen_id)
+        destino = get_object_or_404(preventistas, pk=destino_id)
+        if origen.pk == destino.pk:
+            messages.error(request, "El preventista de origen y destino deben ser diferentes.")
+            return redirect(f"{reverse('transferir_clientes')}?origen={origen.pk}")
+
+        with transaction.atomic():
+            clientes_seleccionados = list(
+                Cliente.objects.select_for_update()
+                .filter(pk__in=cliente_ids)
+                .order_by("pk")
+            )
+            if len(clientes_seleccionados) != len(cliente_ids):
+                messages.error(request, "Uno o más clientes ya no existen. No se realizó ningún cambio.")
+                return redirect(f"{reverse('transferir_clientes')}?origen={origen.pk}")
+
+            pertenecen_al_origen = all(
+                cliente.preventista_asignado_id == origen.pk
+                or (
+                    cliente.preventista_asignado_id is None
+                    and cliente.creado_por_id == origen.pk
+                )
+                for cliente in clientes_seleccionados
+            )
+            if not pertenecen_al_origen:
+                messages.error(
+                    request,
+                    "La cartera cambió mientras preparabas el traspaso. No se realizó ningún cambio; revisa de nuevo los clientes del origen.",
+                )
+                return redirect(f"{reverse('transferir_clientes')}?origen={origen.pk}")
+
+            transferidos = sum(
+                _registrar_transferencia_cliente(cliente, destino, request.user)
+                for cliente in clientes_seleccionados
+            )
+
+        if transferidos:
+            messages.success(
+                request,
+                f"Se transfirieron {transferidos} cliente(s) a {_nombre_usuario(destino)}.",
+            )
+        else:
+            messages.info(request, "Los clientes seleccionados ya pertenecían a ese preventista.")
+        return redirect(f"{reverse('transferir_clientes')}?origen={origen.pk}")
+
+    q = (request.GET.get("q") or "").strip()
+    origen_raw = (request.GET.get("origen") or "").strip()
+    origen = None
+    if origen_raw:
+        try:
+            origen_id = int(origen_raw)
+        except ValueError:
+            origen_id = None
+        if origen_id is not None:
+            origen = preventistas.filter(pk=origen_id).first()
+
+    clientes_qs = Cliente.objects.select_related("creado_por", "preventista_asignado").all()
+    if origen:
+        clientes_qs = clientes_qs.filter(
+            Q(preventista_asignado_id=origen.pk)
+            | Q(preventista_asignado__isnull=True, creado_por_id=origen.pk)
+        )
+    else:
+        clientes_qs = clientes_qs.none()
+
+    if q:
+        clientes_qs = clientes_qs.filter(
+            Q(nombres__icontains=q)
+            | Q(apellidos__icontains=q)
+            | Q(ci_nit__icontains=q)
+            | Q(telefono__icontains=q)
+        )
+
+    paginator = Paginator(clientes_qs.order_by("nombres", "apellidos", "pk"), 100)
+    page_obj = paginator.get_page(request.GET.get("page", 1))
+    for cliente in page_obj.object_list:
+        cliente.responsable_actual = cliente.preventista_asignado or cliente.creado_por
+
+    return render(
+        request,
+        "transferencias/transferir.html",
+        {
+            "page_obj": page_obj,
+            "clientes": page_obj.object_list,
+            "paginator": paginator,
+            "q": q,
+            "origen_id": origen.pk if origen else "",
+            "origen": origen,
+            "preventistas_origen": preventistas,
+            "preventistas_destino": (
+                preventistas.exclude(pk=origen.pk) if origen else preventistas
+            ),
+            "transferencias": TransferenciaCliente.objects.select_related(
+                "responsable_anterior", "responsable_nuevo", "realizado_por"
+            )[:50],
+        },
+    )
+
+
+@role_required("administrador")
+@require_http_methods(["POST"])
+def cambiar_responsable_cliente(request, id):
+    try:
+        destino_id = int(request.POST.get("responsable_id", ""))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Selecciona un responsable válido."}, status=400)
+
+    preventistas = User.objects.filter(
+        is_active=True,
+        perfil__rol="preventista",
+        perfil__activo=True,
+    )
+    destino = get_object_or_404(preventistas, pk=destino_id)
+
+    with transaction.atomic():
+        cliente = get_object_or_404(Cliente.objects.select_for_update(), pk=id)
+        cambiado = _registrar_transferencia_cliente(cliente, destino, request.user)
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "cambiado": cambiado,
+            "responsable_id": cliente.preventista_asignado_id or cliente.creado_por_id,
+            "responsable_nombre": _nombre_usuario(
+                cliente.preventista_asignado or cliente.creado_por
+            ),
+        }
+    )
 
 
 @role_required("administrador", "supervisor", "preventista")
@@ -438,4 +620,19 @@ def bloquear_cliente(request, id: int):
     cliente.activo = not cliente.activo
     cliente.save(update_fields=["activo"])
     messages.success(request, "Cliente activado" if cliente.activo else "Cliente bloqueado")
+    return redirect("listar_clientes")
+
+
+@role_required("administrador")
+@require_http_methods(["POST"])
+def eliminar_cliente(request, id: int):
+    cliente = get_object_or_404(Cliente, id=id)
+    from apps.pedidos.models import Pedido
+
+    if Pedido.objects.filter(cliente=cliente).exists():
+        messages.error(request, "No se puede eliminar el cliente porque tiene pedidos asociados")
+        return redirect("listar_clientes")
+
+    cliente.delete()
+    messages.success(request, "Cliente eliminado correctamente")
     return redirect("listar_clientes")
