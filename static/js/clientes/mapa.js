@@ -236,6 +236,10 @@ var CLIENTES_MAPA_PUNTOS_URL = null;
       params.todos = '1';
     } else {
       var limites = map.getBounds();
+      if (!limites) {
+        setInfo('Esperando que Google Maps termine de cargar...');
+        return;
+      }
       params.viewport = '1';
       params.sur = limites.getSouth();
       params.oeste = limites.getWest();
@@ -290,7 +294,6 @@ var CLIENTES_MAPA_PUNTOS_URL = null;
     var mapEl = el('mapaClientes'); if (!mapEl) return;
     CLIENTES_MAPA_PUNTOS_URL = mapEl.getAttribute('data-url');
     map = L.map('mapaClientes', { zoomControl: true });
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(map);
     map.setView([-17.7833, -63.1821], 11);
 
     userLocationLayer = L.layerGroup().addTo(map);
@@ -459,5 +462,12 @@ var CLIENTES_MAPA_PUNTOS_URL = null;
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeImageViewer(); hideBottom(); } });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  function iniciarMapa() {
+    if (typeof window.sistemaPreventaGoogleMapsWhenReady === 'function') {
+      window.sistemaPreventaGoogleMapsWhenReady(init);
+    } else {
+      init();
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarMapa); else iniciarMapa();
 })();

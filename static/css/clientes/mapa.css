@@ -51,7 +51,7 @@
 .bottom-card {
     position: relative;
     display: grid;
-    grid-template-columns: 112px 1fr;
+    grid-template-columns: 112px minmax(0, 1fr) minmax(180px, auto);
     gap: 12px;
     padding: 12px;
     border-radius: 16px;
@@ -116,13 +116,40 @@
     flex-wrap: wrap;
     gap: 10px;
 }
+.bottom-actions-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    padding-right: 42px;
+}
+.bottom-actions-row .bottom-action {
+    margin-top: 0;
+}
 .mapa-responsable-actual {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    margin-top: 8px;
+    margin-top: 0;
     color: #495057;
     font-size: 13px;
+}
+.mapa-cambiar-responsable {
+    margin-top: 0;
+    white-space: nowrap;
+}
+.bottom-responsable-column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8px;
+    min-width: 180px;
+    padding-right: 42px;
+}
+.bottom-responsable-column .mapa-responsable-actual {
+    margin-top: 0;
 }
 #formCambiarResponsable select {
     min-width: 190px;
@@ -217,6 +244,11 @@
     .bottom-media {
         width: 120px;
         height: 120px;
+    }
+    .bottom-responsable-column {
+        grid-column: 2;
+        min-width: 0;
+        padding-right: 42px;
     }
 }
 /* Barra superior moderna y responsiva para mapa de clientes */
@@ -499,7 +531,7 @@
 
 .leaflet-tooltip.mapa-cliente-label {
     background: rgba(17, 24, 39, 0.9);
-    color: #fff;
+    color: #fff !important;
     border: none;
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
@@ -507,8 +539,106 @@
     font-weight: 600;
     line-height: 1.2;
     padding: 4px 8px;
+    max-width: min(220px, calc(100vw - 32px));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .leaflet-tooltip-top.mapa-cliente-label:before {
     border-top-color: rgba(17, 24, 39, 0.9);
+}
+
+.mapa-google-pin-marker {
+    position: relative;
+    width: 40px;
+    height: 48px;
+    cursor: pointer;
+}
+.mapa-google-pin-shape {
+    position: absolute;
+    left: 7px;
+    top: 13px;
+    width: 24px;
+    height: 24px;
+    border: 2px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    background: #3b94d9;
+    box-shadow: 0 2px 5px rgba(0,0,0,.35);
+    transform: rotate(-45deg);
+}
+.mapa-google-pin-dot {
+    display: block;
+    width: 7px;
+    height: 7px;
+    margin: 6px auto;
+    border-radius: 50%;
+    background: #fff;
+}
+.mapa-google-pin-marker > .mapa-cliente-label,
+.mapa-cliente-label-legacy {
+    position: absolute;
+    left: 50%;
+    bottom: 46px;
+    transform: translateX(-50%);
+    z-index: 1;
+    display: block;
+    width: max-content;
+    max-width: min(220px, calc(100vw - 32px));
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 5px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    background: #111827;
+    color: #fff !important;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    text-shadow: none;
+    pointer-events: auto;
+}
+.mapa-google-circle-marker {
+    display: block;
+    border-radius: 50%;
+    box-sizing: border-box;
+    box-shadow: 0 1px 5px rgba(0,0,0,.28);
+}
+.selected-marker {
+    filter: brightness(1.12);
+    transform: scale(1.18);
+}
+
+/* Botón compacto de cierre de las ventanas de información de Google Maps. */
+.gm-style .gm-style-iw-c {
+    position: relative !important;
+    box-sizing: border-box !important;
+    transform: translate(-50%, 0) !important;
+    padding: 8px 10px !important;
+    border-radius: 9px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .28) !important;
+}
+.gm-style .gm-style-iw-t {
+    bottom: 80px !important;
+}
+.gm-style .gm-style-iw-c .gm-ui-hover-effect {
+    position: absolute !important;
+    top: 4px !important;
+    right: 4px !important;
+    z-index: 2 !important;
+    width: 18px !important;
+    height: 18px !important;
+    border: 1px solid #6b7280 !important;
+    border-radius: 4px !important;
+    background: #fff !important;
+    opacity: 1 !important;
+    padding: 0 !important;
+}
+.gm-style .gm-style-iw-c .gm-ui-hover-effect > span {
+    width: 10px !important;
+    height: 10px !important;
+    margin: 3px !important;
 }

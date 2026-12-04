@@ -4,7 +4,6 @@
 {% block titulo %}Mapa de Clientes{% endblock %}
 
 {% block estilos_extra %}
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <link rel="stylesheet" href="{% static 'css/clientes/mapa.css' %}">
 {% endblock %}
 
@@ -65,15 +64,21 @@
                             <div class="bottom-title" id="clientesTitulo"></div>
                             <div class="bottom-sub" id="clientesDireccion"></div>
                             <div class="bottom-meta" id="clientesMeta"></div>
-                            <a href="#" class="bottom-action" id="btnAbrirGoogleMaps" target="_blank" rel="noopener" title="Abrir ubicación del cliente en Google Maps">
-                                <i class="fas fa-location-dot"></i> Google Maps
-                            </a>
                             {% if puede_cambiar_responsable %}
+                                <div class="bottom-actions-row">
+                            {% endif %}
+                                <a href="#" class="bottom-action" id="btnAbrirGoogleMaps" target="_blank" rel="noopener" title="Abrir ubicación del cliente en Google Maps">
+                                    <i class="fas fa-location-dot"></i> Google Maps
+                                </a>
+                            {% if puede_cambiar_responsable %}
+                                </div>
+                            </div>
+                            <div class="bottom-responsable-column">
                                 <div class="mapa-responsable-actual">
                                     <strong>Responsable actual:</strong>
                                     <span id="responsableActualMapa">Sin asignar</span>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="btnAbrirCambioResponsable">
+                                <button type="button" class="btn btn-sm btn-outline-primary mapa-cambiar-responsable" id="btnAbrirCambioResponsable">
                                     Cambiar responsable
                                 </button>
                                 <form id="formCambiarResponsable" class="mt-2" data-url-template="{% url 'cambiar_responsable_cliente' 0 %}" hidden>
@@ -91,6 +96,7 @@
                                     </div>
                                 </form>
                                 <small id="cambiarResponsableEstado" class="text-muted" aria-live="polite"></small>
+                            </div>
                             {% endif %}
                         </div>
                         <button type="button" class="bottom-close" id="clientesCerrar" aria-label="Cerrar">
@@ -147,6 +153,19 @@
 {% endblock %}
 
 {% block scripts_extra %}
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="{% static 'js/clientes/mapa.js' %}"></script>
+<script>
+    window.__sistemaPreventaGoogleMapsReady = function () {
+        function avisarCuandoEsteLista() {
+            if (window.google && window.google.maps && typeof window.google.maps.Map === 'function') {
+                window.dispatchEvent(new Event('google-maps-ready'));
+            } else {
+                window.setTimeout(avisarCuandoEsteLista, 50);
+            }
+        }
+        avisarCuandoEsteLista();
+    };
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_browser_key|urlencode }}&loading=async&callback=__sistemaPreventaGoogleMapsReady"></script>
+<script src="{% static 'js/mapas/google-maps-compat.js' %}?v=20261105-1"></script>
+<script src="{% static 'js/clientes/mapa.js' %}?v=20261102-2"></script>
 {% endblock %}

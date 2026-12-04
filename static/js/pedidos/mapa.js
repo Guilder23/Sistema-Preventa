@@ -41,11 +41,6 @@ var PEDIDOS_MAPA_PUNTOS_URL = null;
 
     var map = L.map('mapaPedidos', { zoomControl: true });
 
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Tiles © Esri',
-    }).addTo(map);
-
     map.setView([-17.7833, -63.1821], 12);
 
     // Obtener la URL de puntos desde el atributo data-url
@@ -518,9 +513,16 @@ var PEDIDOS_MAPA_PUNTOS_URL = null;
     loadPoints();
   }
 
+  function iniciarMapa() {
+    if (typeof window.sistemaPreventaGoogleMapsWhenReady === 'function') {
+      window.sistemaPreventaGoogleMapsWhenReady(init);
+    } else {
+      init();
+    }
+  }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', iniciarMapa);
   } else {
-    init();
+    iniciarMapa();
   }
 })();

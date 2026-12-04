@@ -26,11 +26,6 @@
             scrollWheelZoom: true,
             attributionControl: true
         });
-        window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-            maxZoom: 19,
-            attribution: 'Tiles © Esri'
-        }).addTo(map);
-
         let marker = null;
         let editable = false;
 
@@ -221,8 +216,21 @@
         const latInputEditar = document.getElementById('editLatitud');
         const lonInputEditar = document.getElementById('editLongitud');
         const textoUbicacionEditar = document.getElementById('ubicacionTextoEditar');
-        const mapaEditar = initMapaUbicacion('mapaUbicacionEditar', latInputEditar, lonInputEditar, textoUbicacionEditar, 'btnEditarMapaEditar', document.getElementById('ubicacionEditarEstado'));
-        window.__clienteUbicacionMapaEditar = mapaEditar;
+        function iniciarMapaEditar() {
+            window.__clienteUbicacionMapaEditar = initMapaUbicacion(
+                'mapaUbicacionEditar',
+                latInputEditar,
+                lonInputEditar,
+                textoUbicacionEditar,
+                'btnEditarMapaEditar',
+                document.getElementById('ubicacionEditarEstado')
+            );
+        }
+        if (typeof window.sistemaPreventaGoogleMapsWhenReady === 'function') {
+            window.sistemaPreventaGoogleMapsWhenReady(iniciarMapaEditar);
+        } else {
+            iniciarMapaEditar();
+        }
 
         document.getElementById('btnUbicacionEditar')?.addEventListener('click', function () {
             capturarUbicacion(

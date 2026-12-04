@@ -145,11 +145,6 @@
         if (!mapEl || typeof window.L === 'undefined') return null;
 
         const map = window.L.map(mapEl, { zoomControl: true });
-        window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-            maxZoom: 19,
-            attribution: 'Tiles © Esri'
-        }).addTo(map);
-
         let marker = null;
         let editable = false;
 
@@ -263,8 +258,26 @@
         const latInput = document.getElementById('crearLatitud');
         const lonInput = document.getElementById('crearLongitud');
         const textoUbicacion = document.getElementById('ubicacionTextoCrear');
-        const mapaCrear = initMapaUbicacion('mapaUbicacionCrear', latInput, lonInput, textoUbicacion, 'btnEditarMapaCrear', document.getElementById('ubicacionCrearEstado'));
-        window.__clienteUbicacionMapaCrear = mapaCrear;
+        function iniciarMapaCrear() {
+            window.__clienteUbicacionMapaCrear = initMapaUbicacion(
+                'mapaUbicacionCrear',
+                latInput,
+                lonInput,
+                textoUbicacion,
+                'btnEditarMapaCrear',
+                document.getElementById('ubicacionCrearEstado')
+            );
+        }
+        if (typeof window.sistemaPreventaGoogleMapsWhenReady === 'function') {
+            window.sistemaPreventaGoogleMapsWhenReady(iniciarMapaCrear);
+        } else {
+            iniciarMapaCrear();
+        }
+        $('#modalCrearCliente').on('shown.bs.modal', function () {
+            if (window.__clienteUbicacionMapaCrear && window.__clienteUbicacionMapaCrear.map) {
+                window.__clienteUbicacionMapaCrear.map.invalidateSize();
+            }
+        });
         if (btnUbicacion) {
             btnUbicacion.addEventListener('click', function () {
                 capturarUbicacion(

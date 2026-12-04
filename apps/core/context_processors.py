@@ -5,5 +5,10 @@ def theme_flags(request):
     siempre en tema claro.
     """
 
+    from django.conf import settings
+
     # return {"theme_allowed": True}
-    return {"theme_allowed": False}
+    return {
+        "theme_allowed": False,
+        "google_maps_browser_key": settings.GOOGLE_MAPS_BROWSER_KEY,
+    }

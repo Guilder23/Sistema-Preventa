@@ -12,19 +12,20 @@
     z-index: 1;
 }
 
-.ubicacion-map .leaflet-container {
+.ubicacion-map .google-map,
+.ubicacion-map .gm-style {
     width: 100% !important;
     height: 100% !important;
     min-height: 280px;
     z-index: 1;
 }
 
-.ubicacion-map .leaflet-marker-icon {
+.ubicacion-map .mapa-google-pin-marker {
     filter: drop-shadow(0 2px 4px rgba(0,0,0,.35));
     transform: translate3d(0,0,0);
 }
 
-.ubicacion-map .leaflet-control-zoom {
+.ubicacion-map .gm-control-active {
     border: 0;
     box-shadow: 0 2px 8px rgba(0,0,0,.2);
 }
