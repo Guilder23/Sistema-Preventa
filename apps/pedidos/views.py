@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from collections import defaultdict
 
@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.db.models import F
 from django.db.models.functions import Greatest
 from django.http import JsonResponse
@@ -16,13 +16,57 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+from zoneinfo import ZoneInfo
 
 from apps.clientes.models import Cliente
+from apps.clientes.access import clientes_visibles_para_usuario
 from apps.productos.models import Producto
 from apps.usuarios.decorators import role_required
 from apps.usuarios.models import PerfilUsuario
 
 from .models import DevolucionItem, DevolucionPedido, DetallePedido, Pedido
+
+
+def _ahora_bolivia():
+    return timezone.now().astimezone(ZoneInfo("America/La_Paz"))
+
+
+def _formatear_hora_local_pedido(dt, fallback="-"):
+    if not dt:
+        return fallback
+
+    timezone_bolivia = ZoneInfo("America/La_Paz")
+    if isinstance(dt, datetime):
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone_bolivia)
+        try:
+            return dt.astimezone(timezone_bolivia).strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            return dt.strftime("%d/%m/%Y %H:%M")
+
+    if isinstance(dt, date):
+        return dt.strftime("%d/%m/%Y")
+
+    return fallback
+
+
+def _formatear_fecha_local_pedido(dt, fallback="-"):
+    if not dt:
+        return fallback
+
+    if isinstance(dt, datetime):
+        timezone_bolivia = ZoneInfo("America/La_Paz")
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone_bolivia)
+        try:
+            return dt.astimezone(timezone_bolivia).strftime("%d/%m/%Y")
+        except Exception:
+            return dt.strftime("%d/%m/%Y")
+
+    if isinstance(dt, date):
+        return dt.strftime("%d/%m/%Y")
+
+    return fallback
 
 
 def _descontar_stock_por_detalles(detalles):
@@ -100,21 +144,7 @@ def _resumen_reposicion_desde_items(items_qs):
 
 
 def _clientes_para_usuario(user):
-    perfil = getattr(user, "perfil", None)
-    qs = Cliente.objects.filter(activo=True)
-    if user.is_superuser:
-        return qs
-    if perfil and perfil.rol == "administrador":
-        return qs
-    if perfil and perfil.rol == "supervisor":
-        preventistas_ids = PerfilUsuario.objects.filter(
-            rol="preventista",
-            supervisor=user,
-            activo=True,
-            usuario__is_active=True,
-        ).values_list("usuario_id", flat=True)
-        return qs.filter(Q(creado_por=user) | Q(creado_por_id__in=preventistas_ids))
-    return qs.filter(creado_por=user)
+    return clientes_visibles_para_usuario(user, activos=True)
 
 
 def _construir_datos_pedidos_form(user):
@@ -162,7 +192,12 @@ def _pedidos_qs_para_usuario(user):
         ).values_list("usuario_id", flat=True)
         return qs.filter(
             preventista_id__in=preventistas_ids,
-            estado__in=[Pedido.ESTADO_PENDIENTE, Pedido.ESTADO_VENDIDO, Pedido.ESTADO_NO_ENTREGADO]
+            estado__in=[
+                Pedido.ESTADO_PENDIENTE,
+                Pedido.ESTADO_VENDIDO,
+                Pedido.ESTADO_NO_ENTREGADO,
+                Pedido.ESTADO_ANULADO,
+            ]
         )
     if perfil and perfil.rol == "supervisor":
         preventistas_ids = PerfilUsuario.objects.filter(
@@ -204,6 +239,19 @@ def listar_pedidos(request):
         fecha_hasta_raw = ""
 
     pedidos = _pedidos_qs_para_usuario(request.user)
+    pedidos_hoy = pedidos.filter(fecha__date=timezone.localdate())
+    total_pedidos_hoy = pedidos_hoy.count()
+    total_bruto_hoy = pedidos_hoy.aggregate(total=Sum("total"))["total"] or Decimal("0.00")
+    total_devuelto_hoy = Decimal("0.00")
+    pedidos_hoy_ids = pedidos_hoy.values_list("id", flat=True)
+    devoluciones_hoy = DevolucionItem.objects.filter(
+        devolucion__pedido_id__in=pedidos_hoy_ids,
+        detalle_pedido__isnull=False,
+    ).select_related("detalle_pedido")
+    for item in devoluciones_hoy:
+        precio = item.detalle_pedido.precio_unitario or Decimal("0.00")
+        total_devuelto_hoy += precio * Decimal(int(item.cantidad_devuelta or 0))
+    total_real_hoy = total_bruto_hoy - total_devuelto_hoy
 
     if estado not in {
         Pedido.ESTADO_PENDIENTE,
@@ -262,9 +310,9 @@ def listar_pedidos(request):
                 pedidos = pedidos.filter(preventista__perfil__rol=rol_usuario)
 
     if fecha_desde:
-        pedidos = pedidos.filter(fecha__date__gte=fecha_desde)
+        pedidos = pedidos.filter(fecha_entrega_estimada__gte=fecha_desde)
     if fecha_hasta:
-        pedidos = pedidos.filter(fecha__date__lte=fecha_hasta)
+        pedidos = pedidos.filter(fecha_entrega_estimada__lte=fecha_hasta)
 
     if vista_pedidos == "pendientes":
         pedidos = pedidos.filter(estado=Pedido.ESTADO_PENDIENTE)
@@ -291,9 +339,9 @@ def listar_pedidos(request):
         p.total_devuelto_monto = monto_devuelto
         p.total_neto = (p.total or Decimal("0.00")) - monto_devuelto
         # Fechas formateadas para la vista
-        p.fecha_pedido_display = p.fecha.strftime("%d/%m/%Y %H:%M") if p.fecha else "-"
-        p.fecha_entrega_display = p.fecha_entrega_estimada.strftime("%d/%m/%Y") if getattr(p, 'fecha_entrega_estimada', None) else "-"
-        p.fecha_vendido_display = p.fecha_vendido.strftime("%d/%m/%Y %H:%M") if getattr(p, 'fecha_vendido', None) else "-"
+        p.fecha_pedido_display = _formatear_hora_local_pedido(p.fecha) if p.fecha else "-"
+        p.fecha_entrega_display = _formatear_fecha_local_pedido(p.fecha_entrega_estimada) if getattr(p, 'fecha_entrega_estimada', None) else "-"
+        p.fecha_vendido_display = _formatear_hora_local_pedido(p.fecha_vendido) if getattr(p, 'fecha_vendido', None) else "-"
 
     perfil = getattr(request.user, "perfil", None)
     preventistas_asignados = []
@@ -344,6 +392,9 @@ def listar_pedidos(request):
             "fecha_desde": fecha_desde_raw,
             "fecha_hasta": fecha_hasta_raw,
             "vista_pedidos": vista_pedidos,
+            "total_pedidos_hoy": total_pedidos_hoy,
+            "total_bruto_hoy": total_bruto_hoy,
+            "total_real_hoy": total_real_hoy,
             "clientes": clientes,
             "productos": productos,
             "clientes_data": clientes_data,
@@ -441,7 +492,7 @@ def crear_pedido(request):
                 messages.error(request, f'No puedes vender "{producto.nombre}" porque su precio es 0')
                 return redirect("crear_pedido")
 
-        preventista_asignado = cliente.creado_por or request.user
+        preventista_asignado = cliente.preventista_asignado or request.user
         pedido = Pedido.objects.create(
             cliente=cliente,
             preventista=preventista_asignado,
@@ -449,6 +500,8 @@ def crear_pedido(request):
             observacion=observacion or None,
             fecha_entrega_estimada=fecha_entrega_estimada,
         )
+        pedido.fecha = _ahora_bolivia()
+        pedido.save(update_fields=["fecha"])
 
         total = Decimal("0.00")
         detalles_creados = []
@@ -461,6 +514,11 @@ def crear_pedido(request):
                 producto=producto,
                 cantidad=cantidad_int,
                 precio_unitario=precio,
+                costo_unitario=(
+                    producto.precio_compra_unidad
+                    if producto.precio_compra_unidad and producto.precio_compra_unidad > 0
+                    else None
+                ),
                 subtotal=subtotal,
             )
             detalles_creados.append(det)
@@ -509,6 +567,8 @@ def obtener_pedido(request, id: int):
                 "subtotal": f"{(d.subtotal or Decimal('0.00')):.2f}",
                 "cantidad_devuelta": cant_devuelta,
                 "subtotal_neto": f"{subtotal_neto:.2f}",
+                "precio_ajustado": bool(d.precio_ajustado),
+                "precio_manual": f"{(d.precio_unitario or Decimal('0.00')):.2f}",
             }
         )
 
@@ -519,7 +579,7 @@ def obtener_pedido(request, id: int):
             "id": pedido.id,
             "cliente": f"{pedido.cliente.nombres} {pedido.cliente.apellidos or ''}".strip(),
             "preventista": pedido.preventista.get_full_name() or pedido.preventista.username,
-            "fecha": pedido.fecha.strftime("%d/%m/%Y %H:%M"),
+            "fecha": _formatear_hora_local_pedido(pedido.fecha),
             "fecha_entrega_estimada": pedido.fecha_entrega_estimada.isoformat() if pedido.fecha_entrega_estimada else "",
             "fecha_vendido": pedido.fecha_vendido.isoformat() if getattr(pedido, 'fecha_vendido', None) else "",
             "estado": pedido.estado,
@@ -564,9 +624,12 @@ def editar_pedido(request, id: int):
     
     producto_ids = request.POST.getlist("producto_id[]")
     cantidades = request.POST.getlist("cantidad[]")
+    aplicar_ajuste = request.POST.getlist("aplicar_ajuste[]")
+    precios_manuales = request.POST.getlist("precio_manual[]")
 
     items = []
-    for pid, cant in zip(producto_ids, cantidades):
+    for idx, pid in enumerate(producto_ids):
+        cant = (cantidades[idx] if idx < len(cantidades) else "")
         pid = (pid or "").strip()
         cant = (cant or "").strip()
         if not pid or not cant:
@@ -577,14 +640,25 @@ def editar_pedido(request, id: int):
             continue
         if cantidad_int <= 0:
             continue
-        items.append((pid, cantidad_int))
+        aplicar = bool(idx < len(aplicar_ajuste) and aplicar_ajuste[idx] == "1")
+        precio_manual_raw = (precios_manuales[idx] if idx < len(precios_manuales) else "")
+        precio_manual = None
+        if aplicar:
+            try:
+                precio_manual = Decimal(str(precio_manual_raw).replace(",", "."))
+            except Exception:
+                precio_manual = None
+            if precio_manual is None or precio_manual <= 0:
+                messages.error(request, "Ingresa un precio válido para los ajustes aplicados")
+                return redirect("listar_pedidos")
+        items.append((pid, cantidad_int, aplicar, precio_manual))
 
     if not items:
         messages.error(request, "Agrega al menos un producto con cantidad")
         return redirect("listar_pedidos")
 
     qty_por_pid = {}
-    for pid, cantidad_int in items:
+    for pid, cantidad_int, *_ in items:
         qty_por_pid[pid] = int(qty_por_pid.get(pid, 0)) + int(cantidad_int)
 
     with transaction.atomic():
@@ -629,16 +703,24 @@ def editar_pedido(request, id: int):
 
         total = Decimal("0.00")
         detalles_creados = []
-        for pid, cantidad_int in qty_por_pid.items():
+        for pid, cantidad_int, aplicar, precio_manual in items:
             producto = productos_por_id.get(str(pid))
             precio = producto.precio_unidad or Decimal("0.00")
+            if aplicar and precio_manual is not None:
+                precio = precio_manual
             subtotal = (precio * Decimal(cantidad_int)).quantize(Decimal("0.01"))
             det = DetallePedido.objects.create(
                 pedido=pedido,
                 producto=producto,
                 cantidad=cantidad_int,
                 precio_unitario=precio,
+                costo_unitario=(
+                    producto.precio_compra_unidad
+                    if producto.precio_compra_unidad and producto.precio_compra_unidad > 0
+                    else None
+                ),
                 subtotal=subtotal,
+                precio_ajustado=aplicar,
             )
             detalles_creados.append(det)
             total += subtotal
@@ -676,7 +758,8 @@ def pedidos_mapa_puntos(request):
             cliente__longitud__isnull=False,
             preventista_id__in=preventistas_ids,
         )
-        .order_by("-fecha")
+        .order_by("cliente_id", "-fecha", "-id")
+        .distinct("cliente_id")
     )
 
     # Filtrado opcional por fecha de entrega registrada (igualdad)
@@ -704,8 +787,8 @@ def pedidos_mapa_puntos(request):
                 "cliente_id": c.id,
                 "foto_url": c.foto_tienda.url if getattr(c, "foto_tienda", None) else "",
                 "descripcion": getattr(c, "descripcion", "") or "",
-                "fecha": p.fecha.strftime("%d/%m/%Y %H:%M"),
-                "fecha_entrega": p.fecha_entrega_estimada.strftime("%d/%m/%Y") if p.fecha_entrega_estimada else "-",
+                "fecha": _formatear_hora_local_pedido(p.fecha),
+                "fecha_entrega": _formatear_fecha_local_pedido(p.fecha_entrega_estimada) if p.fecha_entrega_estimada else "-",
                 "fecha_iso": p.fecha_entrega_estimada.isoformat() if p.fecha_entrega_estimada else "",
                 "total": str(p.total),
                 "estado_str": p.get_estado_display(),
@@ -766,7 +849,7 @@ def marcar_vendido(request, id: int):
             pedido.stock_descontado = True
 
         pedido.estado = Pedido.ESTADO_VENDIDO
-        pedido.fecha_vendido = timezone.now()
+        pedido.fecha_vendido = _ahora_bolivia()
         pedido.save(update_fields=["estado", "fecha_vendido", "stock_descontado"])
     messages.success(request, "Pedido marcado como vendido")
     return redirect("listar_pedidos")
@@ -776,22 +859,23 @@ def marcar_vendido(request, id: int):
 @require_http_methods(["POST"])
 def registrar_entrega(request, id: int):
     pedido = get_object_or_404(_pedidos_qs_para_usuario(request.user), id=id)
+    destino = "pedidos_mapa" if request.POST.get("desde_mapa") == "1" else "listar_pedidos"
 
     if pedido.estado != Pedido.ESTADO_PENDIENTE:
         messages.error(request, "Solo puedes registrar entrega para pedidos pendientes")
-        return redirect("listar_pedidos")
+        return redirect(destino)
 
     resultado = (request.POST.get("resultado") or "").strip().lower()
     motivo_general = (request.POST.get("motivo_general") or "").strip()
 
     if resultado not in {"entregado_completo", "entregado_parcial", "no_entregado"}:
         messages.error(request, "Resultado de entrega inválido")
-        return redirect("listar_pedidos")
+        return redirect(destino)
 
     if resultado == "no_entregado":
         if not motivo_general:
             messages.error(request, "Debes indicar el motivo de no entrega")
-            return redirect("listar_pedidos")
+            return redirect(destino)
 
         with transaction.atomic():
             pedido = Pedido.objects.select_for_update().get(id=pedido.id)
@@ -821,7 +905,7 @@ def registrar_entrega(request, id: int):
             devolucion.actualizar_estado_reposicion(save=True)
 
         messages.success(request, "Pedido marcado como no entregado")
-        return redirect("listar_pedidos")
+        return redirect(destino)
 
     detalles = list(pedido.detalles.select_related("producto").all())
     cantidades_entregadas = {}
@@ -855,7 +939,11 @@ def registrar_entrega(request, id: int):
 
     if errores:
         messages.error(request, " | ".join(errores))
-        return redirect("listar_pedidos")
+        return redirect(destino)
+
+    if resultado == "entregado_parcial" and not any(cantidades_entregadas.values()):
+        messages.error(request, "No se entregó ninguna unidad. Registra el pedido como no entregado.")
+        return redirect(destino)
 
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().get(id=pedido.id)
@@ -887,7 +975,7 @@ def registrar_entrega(request, id: int):
         if resultado == "entregado_parcial" and total_devuelto <= 0:
             devolucion.delete()
             messages.error(request, "Si eliges entrega parcial, debe existir al menos una devolución")
-            return redirect("listar_pedidos")
+            return redirect(destino)
 
         # El stock se descuenta al registrar el pedido; compatibilidad para pedidos antiguos.
         if not pedido.stock_descontado:
@@ -895,7 +983,7 @@ def registrar_entrega(request, id: int):
             pedido.stock_descontado = True
 
         pedido.estado = Pedido.ESTADO_VENDIDO
-        pedido.fecha_vendido = timezone.now()
+        pedido.fecha_vendido = _ahora_bolivia()
         pedido.save(update_fields=["estado", "fecha_vendido", "stock_descontado"])
 
         if devolucion is not None:
@@ -905,7 +993,7 @@ def registrar_entrega(request, id: int):
         messages.success(request, "Entrega parcial registrada con devoluciones")
     else:
         messages.success(request, "Entrega completa registrada")
-    return redirect("listar_pedidos")
+    return redirect(destino)
 
 
 def _devoluciones_qs_para_usuario(user):
@@ -1021,7 +1109,7 @@ def obtener_devolucion(request, id: int):
                 "cantidad_devuelta": it.cantidad_devuelta,
                 "motivo": it.motivo or "",
                 "repuesto": it.repuesto,
-                "fecha_reposicion": it.fecha_reposicion.strftime("%d/%m/%Y %H:%M") if it.fecha_reposicion else "",
+                "fecha_reposicion": _formatear_hora_local_pedido(it.fecha_reposicion) if it.fecha_reposicion else "",
                 "repuesto_por": (
                     (it.repuesto_por.get_full_name() or it.repuesto_por.username)
                     if it.repuesto_por
@@ -1039,7 +1127,7 @@ def obtener_devolucion(request, id: int):
             "tipo": devolucion.get_tipo_display(),
             "motivo_general": devolucion.motivo_general or "",
             "estado_reposicion": devolucion.get_estado_reposicion_display(),
-            "fecha": devolucion.fecha_creacion.strftime("%d/%m/%Y %H:%M"),
+            "fecha": _formatear_hora_local_pedido(devolucion.fecha_creacion),
             "items": items,
             "is_admin": bool(request.user.is_superuser or (getattr(request.user, "perfil", None) and request.user.perfil.rol == "administrador")),
         }

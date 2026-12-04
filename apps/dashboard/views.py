@@ -1,7 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db.models import Sum
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from collections import defaultdict
 from decimal import Decimal
@@ -9,6 +9,11 @@ from decimal import Decimal
 
 @login_required
 def dashboard(request):
+    user = request.user
+    perfil = getattr(user, "perfil", None)
+    if not user.is_superuser and not (perfil and perfil.rol == "administrador"):
+        return redirect("listar_pedidos")
+
     from apps.clientes.models import Cliente
     from apps.pedidos.models import DetallePedido, DevolucionItem, DevolucionPedido, Pedido
     from apps.productos.models import MovimientoInventario, Producto
@@ -36,7 +41,11 @@ def dashboard(request):
     # Clientes: admin ve todos; preventista solo los suyos
     clientes_qs = Cliente.objects.filter(activo=True)
     if not user.is_superuser and perfil and perfil.rol == "preventista":
-        clientes_qs = clientes_qs.filter(creado_por=user)
+        from django.db.models import Q
+        clientes_qs = clientes_qs.filter(
+            Q(preventista_asignado=user)
+            | Q(preventista_asignado__isnull=True, creado_por=user)
+        )
     total_clientes = clientes_qs.count()
 
     # Pedidos: admin ve todos; preventista solo los suyos; repartidor solo los de sus preventistas
@@ -142,6 +151,8 @@ def dashboard(request):
         .order_by("-fecha")[:10]
     )
 
+    ahora_bolivia = timezone.localtime(timezone.now())
+
     for p in pedidos_recientes:
         p.total_real = (p.total or Decimal("0.00")) - monto_devuelto_por_pedido.get(p.id, Decimal("0.00"))
         p.devueltos_unidades = und_devueltas_por_pedido.get(p.id, 0)
@@ -210,6 +221,7 @@ def dashboard(request):
             "entregas_parciales_total": entregas_parciales_total,
             "entregas_parciales_hoy": entregas_parciales_hoy,
             "pedidos_recientes": pedidos_recientes,
+            "ahora_bolivia": ahora_bolivia,
         },
     )
 

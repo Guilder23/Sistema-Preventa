@@ -1,9 +1,15 @@
 """Configuración principal de Django para Sistema Preventa."""
 
+import os
+import logging
 from pathlib import Path
 
+<<<<<<< HEAD
 import dj_database_url
 from decouple import config
+=======
+from decouple import Csv, config
+>>>>>>> dev
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -16,10 +22,43 @@ SECRET_KEY = config(
 
 DEBUG = config("DEBUG", default=True, cast=bool)
 
+<<<<<<< HEAD
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1").split(",")
 RENDER_EXTERNAL_HOSTNAME = config("RENDER_EXTERNAL_HOSTNAME", default="")
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+=======
+DEFAULT_ALLOWED_HOSTS = ["localhost", "127.0.0.1", "187.127.45.61"]
+ALLOWED_HOSTS = config(
+    "ALLOWED_HOSTS",
+    default=",".join(DEFAULT_ALLOWED_HOSTS),
+    cast=Csv(),
+)
+
+if "187.127.45.61" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("187.127.45.61")
+
+DEFAULT_CSRF_TRUSTED_ORIGINS = []
+for host in ALLOWED_HOSTS:
+    if not host:
+        continue
+    DEFAULT_CSRF_TRUSTED_ORIGINS.append(f"http://{host}")
+    if host not in {"localhost", "127.0.0.1"}:
+        DEFAULT_CSRF_TRUSTED_ORIGINS.append(f"https://{host}")
+
+CSRF_TRUSTED_ORIGINS = config(
+    "CSRF_TRUSTED_ORIGINS",
+    default=",".join(DEFAULT_CSRF_TRUSTED_ORIGINS),
+    cast=Csv(),
+)
+
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
+if not DEBUG:
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
+>>>>>>> dev
 
 
 INSTALLED_APPS = [
@@ -105,7 +144,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 LANGUAGE_CODE = "es-es"
-TIME_ZONE = "America/Lima"
+TIME_ZONE = "America/La_Paz"
 USE_I18N = True
 USE_TZ = True
 
@@ -134,10 +173,31 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
+# Correo
+EMAIL_BACKEND = config(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.locmem.EmailBackend",
+)
+EMAIL_HOST = config("EMAIL_HOST", default="")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="noreply@sistema-preventa.local")
+
+
 # Login
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/dashboard/"
 LOGOUT_REDIRECT_URL = "/inicio/"
+
+
+# CSRF y Seguridad
+CSRF_TRUSTED_ORIGINS = config(
+    "CSRF_TRUSTED_ORIGINS",
+    default="http://localhost,http://127.0.0.1,http://187.127.45.61",
+    cast=Csv(),
+)
 
 
 # Mensajes (Bootstrap)
